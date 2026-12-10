@@ -64,6 +64,11 @@ concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 
+# android-build.yml 打标签时要把 APK 挂到 Release，声明了 contents: write；被调用方只能降权不能提权，
+# 所以这里也得显式给出。默认令牌权限是只读的仓库（例如 fork）里不写这一段，工作流在启动阶段就判无效。
+permissions:
+  contents: write
+
 jobs:
   build-android:
     # 关掉 Android 出包时整个 job 跳过，不会消耗构建时长
