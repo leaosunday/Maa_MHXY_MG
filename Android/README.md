@@ -236,7 +236,7 @@ CI 里对应四个 secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIA
 
 | 触发 | 行为 | 产物 |
 | --- | --- | --- |
-| push 到 `main`/`master`（改动 `Android/**`、`agent/**`、`resource/**`、`tasks/**`、`interface.json`、`requirements*.txt` 等） | debug 构建；仓库变量 `ANDROID_PUSH_ASSEMBLE=release` 时为签名 release 构建 | artifact `android-debug-apk` / `android-release-apk` |
+| push 到 `main`/`master`（改动 `Android/**`、`agent/**`、`resource/**`、`tasks/**`、`interface.json`、`requirements*.txt` 等） | debug 构建；仓库变量 `ANDROID_PUSH_ASSEMBLE=release` 时为签名 release 构建 | artifact `android-debug-apk` / `android-release-apk`；再设 `ANDROID_PUBLISH_RELEASE=true` 时发成 GitHub Release `v<版本号>+<分支>` |
 | pull request | 同上，默认 debug 构建 | artifact（不发布） |
 | 打 `v*` 标签 | 签名 release 构建（**仅 arm64-v8a**） | `Maa_MHXY_MG-android-arm64-v8a-<tag>.apk`，附到同名 Release |
 | 手动 `workflow_dispatch` | 自选 `debug` / `release`，可临时指定 `maafw_tag` | 同上 |
@@ -259,6 +259,19 @@ CI 里对应四个 secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIA
 删掉该变量即恢复为 debug。另外 fork 的默认令牌权限是只读，调用方不显式声明 `permissions` 时
 `android.yml` 会在启动阶段判无效，所以 `android.yml` 里声明了 `contents: write`。
 
+想让应用内「检查更新」直接从自己的仓库升级，再加两个仓库变量（都在 `android-build.yml` 里生效）：
+
+| 变量 | 值 | 作用 |
+| --- | --- | --- |
+| `ANDROID_PUBLISH_RELEASE` | `true` | 推送 / 手动触发的签名 release 包发成本仓库的 GitHub Release，tag 为 `v<版本号>+<分支>`（版本号含 `-` 时标成预发布） |
+| `ANDROID_UPDATE_REPOSITORY` | `owner/repo` | 打包前把进包的那份 `interface.json` 改成查该仓库，并去掉 `mirrorchyan_rid` |
+
+去掉 `mirrorchyan_rid` 是必须的：只要它还在，GitHub 源会先问 Mirror酱 要上游的版本号，fork 自己的 Release
+永远选不中（见第十节）。这样出的版本号形如 `4.0.2-alpha.3`，属于预发布，应用里的更新渠道要选**公测版**才看得到。
+
+tag 没有直接打在分支上，而是挂在一条没有父提交的旁支提交上（源码树与构建的提交相同）：
+`git describe` 若把它当成最近的 tag，之后的版本号会变成 `x.y.z-alpha.N.M`，越叠越长。
+
 ## 十、应用内更新与 Mirror 酱
 
 桌面包和 APK **共用同一个 Mirror 酱项目**（`interface.json` 的 `mirrorchyan_rid: Maa_MHXY_MG`），
@@ -270,6 +283,10 @@ CI 里对应四个 secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIA
 | Android APK | `Maa_MHXY_MG`（同一 rid） | 同文件的 `mirrorchyan_release_android` job |
 
 `filename` 分别限定为 `Maa_MHXY_MG-<os>-<arch>-*` 与 `Maa_MHXY_MG-android-arm64-v8a-*`，互不干扰。
+
+更新源的 GitHub 一路不经过 Mirror酱 上传：应用直接读 GitHub Releases 列表，把 tag 名当版本号做 SemVer 比较
+（`+` 后面的构建信息不参与），再按文件名里的 ABI 标记挑 APK。它查哪个仓库取决于进包的 `interface.json` 的
+`github` 字段；fork 自己发 Release 的做法见第九节的 `ANDROID_UPDATE_REPOSITORY`。
 
 **CI 只构建 arm64-v8a**（真机），所以 Release 资产与 Mirror 酱上架的 Android 包都只有这一个架构。
 需要 x86 模拟器包或双 ABI 通用包时，用本地脚本 `build-local.ps1 -Target emulator|universal` 自行打，
