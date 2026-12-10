@@ -5,7 +5,8 @@
             "entry": "start",
             "description": "启动游戏,登录默认账号角色,请选择正确的资源类型如：官服、官方混服、九游等",
             "option": [
-                "启动包名"
+                "启动包名",
+                "启动身份"
             ]
         }
     ],
@@ -67,6 +68,50 @@
             "pipeline_override": {
                 "启动游戏": {
                     "package": "{包名}"
+                }
+            }
+        },
+        "启动身份": {
+            "type": "select",
+            "description": "装在系统「应用分身」里的游戏选「应用分身」，仅手机版可用",
+            "cases": [
+                {
+                    "name": "本体",
+                    "pipeline_override": {}
+                },
+                {
+                    "name": "应用分身",
+                    "pipeline_override": {},
+                    "option": [
+                        "启动分身"
+                    ]
+                }
+            ]
+        },
+        "启动分身": {
+            "type": "input",
+            "inputs": [
+                {
+                    "name": "分身用户ID",
+                    "description": "留空自动识别；有多个分身时填数字，ColorOS 一般是 999",
+                    "pipeline_type": "string",
+                    "default": "auto"
+                },
+                {
+                    "name": "分身包名",
+                    "description": "分身所在的包名，官服和混服是 com.netease.my",
+                    "pipeline_type": "string",
+                    "default": "com.netease.my"
+                }
+            ],
+            "pipeline_override": {
+                "启动游戏": {
+                    "action": "Custom",
+                    "custom_action": "start_app_user",
+                    "custom_action_param": {
+                        "package": "{分身包名}",
+                        "user": "{分身用户ID}"
+                    }
                 }
             }
         }

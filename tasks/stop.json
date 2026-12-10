@@ -5,7 +5,8 @@
             "entry": "stop",
             "description": "停止游戏,受资源类型控制",
             "option": [
-                "停止包名"
+                "停止包名",
+                "停止身份"
             ]
         }
     ],
@@ -67,6 +68,50 @@
             "pipeline_override": {
                 "停止游戏": {
                     "package": "{包名}"
+                }
+            }
+        },
+        "停止身份": {
+            "type": "select",
+            "description": "要结束的是系统「应用分身」里的游戏时选「应用分身」，仅手机版可用",
+            "cases": [
+                {
+                    "name": "本体",
+                    "pipeline_override": {}
+                },
+                {
+                    "name": "应用分身",
+                    "pipeline_override": {},
+                    "option": [
+                        "停止分身"
+                    ]
+                }
+            ]
+        },
+        "停止分身": {
+            "type": "input",
+            "inputs": [
+                {
+                    "name": "分身用户ID",
+                    "description": "留空自动识别；有多个分身时填数字，ColorOS 一般是 999",
+                    "pipeline_type": "string",
+                    "default": "auto"
+                },
+                {
+                    "name": "分身包名",
+                    "description": "分身所在的包名，官服和混服是 com.netease.my",
+                    "pipeline_type": "string",
+                    "default": "com.netease.my"
+                }
+            ],
+            "pipeline_override": {
+                "停止游戏": {
+                    "action": "Custom",
+                    "custom_action": "stop_app_user",
+                    "custom_action_param": {
+                        "package": "{分身包名}",
+                        "user": "{分身用户ID}"
+                    }
                 }
             }
         }

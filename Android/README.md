@@ -303,6 +303,19 @@ curl "https://mirrorchyan.com/api/resources/Maa_MHXY_MG/latest?os=android&channe
 本项目已具备后台模式所需的 `StartApp` 任务（`tasks/start_android.json` → `resource/base/pipeline/start_android.json`，
 目标包名 `com.netease.my`）。因为资源按 16:9 制作，配方关掉了前台模式（手机多为 20:9，会被比例检查打断任务）。
 
+### 应用分身
+
+系统「应用分身」里的游戏装在另一个 Android 用户下（ColorOS 为 999）。壳的 `StartApp` / `StopApp` 以当前用户身份启动，
+拉不起分身，所以 `启动游戏`、`启动app`、`停止游戏` 各有一个身份选项（`启动身份` / `启动app身份` / `停止身份`）。
+选「应用分身」后改由 agent 跨用户启停（`agent/custom/action/app_user.py`，执行 `am` / `pm`，仅手机版可用）：
+
+- **分身用户ID**：留空自动识别装了这个游戏的分身。设备上有多个分身都装了游戏时（联想 ZUI 平板最多 1+4 个分身）
+  会报错，需要在选项里手填用户 ID。
+- **分身包名**：分身所在的包名，官服和混服是 `com.netease.my`。它与 `启动包名` / `停止包名` 相互独立，
+  分身不是官服包时在这里改。
+- 已经在虚拟屏上的分身只切到前台，不会被重启；在主屏上运行或没在运行的分身会先结束再启动。
+- 壳的看门狗和「任务自动结束时关闭目标应用」仍只按包名识别应用。本体和分身同时运行时可能误操作本体，请只跑分身。
+
 ## 十二、常见错误对照
 
 | 现象 | 原因 / 处理 |
@@ -317,6 +330,7 @@ curl "https://mirrorchyan.com/api/resources/Maa_MHXY_MG/latest?os=android&channe
 | 换了资源重装还是旧内容 | versionCode 没变（子模块没更新 / 主仓没提交），清应用数据或重新提交；必要时 `git submodule update --remote` |
 | 虚拟屏里画面为空 | 任务里没有 `StartApp`，或前台模式抢占了目标应用 |
 | 「拓印」任务失败 | 手机上没有 cv2 / scikit-image，属预期降级 |
+| 选了「应用分身」后任务一开始就失败 | 看 agent 日志：提示没有找到分身就先在系统设置里给游戏开启分身；提示有多个分身就在选项里手填分身用户ID |
 | 打包体积过大 | 检查 `profile.yaml` 的 `include` 白名单，`MaaCommonAssets`（约 430MB）、`docs`、`debug` 都必须在包外 |
 
 排查命令：
