@@ -310,7 +310,9 @@ jobs:
           PREV=""
           for prev in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName -q '.[].tagName'); do
             case "$prev" in *"+$BRANCH_TAG") ;; *) continue ;; esac
-            PREV=$({ gh api "repos/$GITHUB_REPOSITORY/git/commits/${prev//+/%2B}" -q .message || true; } \
+            # 带 + 的 tag 名直接查 git/commits 接口会 404，先用 ref 接口换成提交号
+            PREV_COMMIT=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/${prev//+/%2B}" -q .object.sha 2>/dev/null) || PREV_COMMIT=""
+            PREV=$({ [ -n "$PREV_COMMIT" ] && gh api "repos/$GITHUB_REPOSITORY/git/commits/$PREV_COMMIT" -q .message || true; } \
               | sed -nE 's/^source: ([0-9a-f]{40})$/\1/p' | head -1)
             if [ -n "$PREV" ]; then break; fi
           done
