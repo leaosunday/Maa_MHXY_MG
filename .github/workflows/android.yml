@@ -6,8 +6,13 @@
 #     Value: false  -> 本次不发 Android 版（不出 APK、不传 Mirror 酱）
 #            未设置或 true -> 正常构建并发布
 #
+#     Name : ANDROID_PUSH_ASSEMBLE
+#     Value: release -> 推送 / PR 也出签名 release（需要 KEYSTORE_BASE64 等四个签名 secrets）
+#            未设置  -> 推送 / PR 出 debug
+#            自己的 fork 用它：debug 包是 CI 现场生成的密钥签的，包与包之间没法覆盖安装
+#
 # 触发语义：
-#   - 推送到 main/master（且改了资源 / agent / Android 相关文件）→ debug APK
+#   - 推送到 main/master（且改了资源 / agent / Android 相关文件）→ debug APK，或按 ANDROID_PUSH_ASSEMBLE 出 release
 #   - 打 v* 标签 → 签名 release APK（GitHub Actions 的 paths 过滤不作用于标签推送）
 #   - 手动触发 → 自选 debug / release
 name: Build Android APK
@@ -75,7 +80,7 @@ jobs:
     if: vars.ENABLE_ANDROID != 'false'
     uses: ./.github/workflows/android-build.yml
     with:
-      # 标签推送一律 release；手动触发取输入；其余（推送 / PR）为 debug
-      assemble: ${{ startsWith(github.ref, 'refs/tags/') && 'release' || (github.event_name == 'workflow_dispatch' && github.event.inputs.assemble || 'debug') }}
+      # 标签推送一律 release；手动触发取输入；其余（推送 / PR）看仓库变量 ANDROID_PUSH_ASSEMBLE，没设就是 debug
+      assemble: ${{ startsWith(github.ref, 'refs/tags/') && 'release' || (github.event_name == 'workflow_dispatch' && github.event.inputs.assemble || (vars.ANDROID_PUSH_ASSEMBLE == 'release' && 'release' || 'debug')) }}
       maafw_tag: ${{ github.event.inputs.maafw_tag }}
     secrets: inherit

@@ -236,8 +236,8 @@ CI 里对应四个 secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIA
 
 | 触发 | 行为 | 产物 |
 | --- | --- | --- |
-| push 到 `main`/`master`（改动 `Android/**`、`agent/**`、`resource/**`、`tasks/**`、`interface.json`、`requirements*.txt` 等） | debug 构建 | artifact `android-debug-apk` |
-| pull request | debug 构建 | artifact（不发布） |
+| push 到 `main`/`master`（改动 `Android/**`、`agent/**`、`resource/**`、`tasks/**`、`interface.json`、`requirements*.txt` 等） | debug 构建；仓库变量 `ANDROID_PUSH_ASSEMBLE=release` 时为签名 release 构建 | artifact `android-debug-apk` / `android-release-apk` |
+| pull request | 同上，默认 debug 构建 | artifact（不发布） |
 | 打 `v*` 标签 | 签名 release 构建（**仅 arm64-v8a**） | `Maa_MHXY_MG-android-arm64-v8a-<tag>.apk`，附到同名 Release |
 | 手动 `workflow_dispatch` | 自选 `debug` / `release`，可临时指定 `maafw_tag` | 同上 |
 
@@ -252,6 +252,12 @@ CI 里对应四个 secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIA
 **临时不发 Android 版**：仓库 → Settings → Secrets and variables → Actions → **Variables** →
 新建 `ENABLE_ANDROID`，值填 `false`。此时 `android.yml` 的 job 与 Mirror 酱的 Android 上传 job
 都会跳过；删掉该变量或改成 `true` 即恢复。
+
+**自己的 fork 出 release 包**：fork 不会继承上游的 secrets 和仓库变量。想在自己的仓库里出能覆盖安装的包，
+先按第八节生成一份 keystore、配好四个签名 secrets，再新建仓库变量 `ANDROID_PUSH_ASSEMBLE`，值填 `release`。
+之后推送到 `main` 出的就是签名 release 包（artifact `android-release-apk`），签名固定，新包可以直接覆盖安装；
+删掉该变量即恢复为 debug。另外 fork 的默认令牌权限是只读，调用方不显式声明 `permissions` 时
+`android.yml` 会在启动阶段判无效，所以 `android.yml` 里声明了 `contents: write`。
 
 ## 十、应用内更新与 Mirror 酱
 
