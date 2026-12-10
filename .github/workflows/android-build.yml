@@ -46,6 +46,34 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Point in-app update at ${{ vars.ANDROID_UPDATE_REPOSITORY }}
+        # 自己的仓库把包发在自己的 GitHub Releases 上时，应用内「检查更新」也得查这里。
+        # 默认它跟着 interface.json 查上游，且被上游的 mirrorchyan_rid 钉住版本号，自己的 release 永远选不中。
+        # 只改工作区里这一份（也就是进包的那份），不提交
+        if: vars.ANDROID_UPDATE_REPOSITORY != ''
+        env:
+          UPDATE_REPOSITORY: ${{ vars.ANDROID_UPDATE_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$UPDATE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::ANDROID_UPDATE_REPOSITORY 要写成 owner/repo，当前是「${UPDATE_REPOSITORY}」"; exit 1
+          fi
+          python3 - "$UPDATE_REPOSITORY" <<'PY'
+          import json
+          import sys
+
+          repository = sys.argv[1]
+          with open("interface.json", encoding="utf-8") as f:
+              doc = json.load(f)
+          doc["github"] = f"https://github.com/{repository}"
+          # 留着它，GitHub 源会先问 Mirror酱 要版本号，查的就还是上游的项目
+          doc.pop("mirrorchyan_rid", None)
+          with open("interface.json", "w", encoding="utf-8") as f:
+              json.dump(doc, f, ensure_ascii=False, indent=4)
+              f.write("\n")
+          PY
+          echo "interface.json: github -> https://github.com/${UPDATE_REPOSITORY}，去掉 mirrorchyan_rid"
+
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:
@@ -241,6 +269,79 @@ jobs:
           name: android-${{ env.ASSEMBLE }}-apk
           path: Android/MaaFwApp/app/build/outputs/apk/${{ env.ASSEMBLE }}/*.apk
           if-no-files-found: error
+
+      - name: Publish to GitHub Releases
+        # 推送 / 手动触发出的 release 包默认只留 artifact；仓库变量 ANDROID_PUBLISH_RELEASE=true 时发成本仓库的
+        # GitHub Release，应用内「检查更新」才有地方可查（它把 release 的 tag 名当版本号做 SemVer 比较）。
+        # 打 v* 标签那条路走最下面「挂 Release」那一步，这里不重复发。
+        if: env.ASSEMBLE == 'release' && vars.ANDROID_PUBLISH_RELEASE == 'true' && github.ref_type != 'tag' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK: ${{ steps.apk.outputs.apk }}
+          SOURCE_SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          # 下面那条旁支提交的作者
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          set -euo pipefail
+
+          # 版本号以 APK 里实际写进去的为准：应用内更新拿 release 的 tag 和它自己显示的版本比，两边得是同一个值
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          VERSION=$("$AAPT2" dump badging "$APK" | sed -nE "s/^package:.* versionName='([^']+)'.*/\1/p")
+          if [ -z "$VERSION" ]; then echo "::error::读不到 APK 的 versionName"; exit 1; fi
+          # + 后面是构建信息，SemVer 比较时忽略：既不会和上游自己的 tag 重名，又等于应用里的版本号
+          BRANCH_TAG="${BRANCH//\//-}"
+          TAG="v${VERSION}+${BRANCH_TAG}"
+          case "$VERSION" in *-*) PRE="--prerelease" ;; *) PRE="" ;; esac
+          ASSET="$(dirname "$APK")/Maa_MHXY_MG-android-arm64-v8a-${TAG}.apk"
+          cp "$APK" "$ASSET"
+
+          # 同一个提交重新出包时版本号不变：Release 已在，盖掉旧包就行
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
+            echo "[OK] Release $TAG 已存在，已替换其中的 APK"
+            exit 0
+          fi
+
+          # 更新说明带上自上一个发布以来的提交；上一个发布的源提交记在它那条旁支提交的说明里
+          PREV=""
+          for prev in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName -q '.[].tagName'); do
+            case "$prev" in *"+$BRANCH_TAG") ;; *) continue ;; esac
+            PREV=$({ gh api "repos/$GITHUB_REPOSITORY/git/commits/${prev//+/%2B}" -q .message || true; } \
+              | sed -nE 's/^source: ([0-9a-f]{40})$/\1/p' | head -1)
+            if [ -n "$PREV" ]; then break; fi
+          done
+          SUBJECT=$(git log -1 --format=%s "$SOURCE_SHA")
+          {
+            echo "构建自 \`${BRANCH}@${SOURCE_SHA:0:7}\`：$SUBJECT"
+            echo
+            if [ -n "$PREV" ]; then
+              echo "自上一个发布以来的提交："
+              echo
+              git log --format='- %h %s' "$PREV..$SOURCE_SHA"
+              echo
+              echo "完整对比：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${PREV}...${SOURCE_SHA}"
+            else
+              echo "第一个自动发布。"
+            fi
+          } > "$RUNNER_TEMP/release-notes.md"
+
+          # tag 挂在一条没有父提交的旁支提交上，源码树与构建的提交相同。不直接打在分支上：
+          # git describe 会把它当成最近的 tag，之后的版本号变成 x.y.z-alpha.N.M，越叠越长
+          COMMIT=$(git commit-tree 'HEAD^{tree}' -m "$TAG" -m "source: $SOURCE_SHA")
+          git tag "$TAG" "$COMMIT"
+          if ! git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG" \
+            > "$RUNNER_TEMP/push.log" 2>&1; then
+            sed "s/x-access-token:[^@]*@/x-access-token:***@/g" "$RUNNER_TEMP/push.log"
+            echo "::error::推送 tag $TAG 失败"; exit 1
+          fi
+
+          gh release create "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md" $PRE
+          echo "[OK] 已发布 $(basename "$ASSET")：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$TAG"
 
       - name: Upload R8 mapping
         if: env.ASSEMBLE == 'release'
