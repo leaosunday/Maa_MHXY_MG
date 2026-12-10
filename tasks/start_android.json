@@ -1,0 +1,58 @@
+{
+    "task": [
+        {
+            "name": "启动app",
+            "entry": "start_android",
+            "description": "手机版后台模式使用：在虚拟屏上拉起游戏。分身里的游戏请把「启动app身份」选为应用分身",
+            "option": [
+                "启动app身份"
+            ]
+        }
+    ],
+    "option": {
+        "启动app身份": {
+            "type": "select",
+            "description": "装在系统「应用分身」里的游戏选「应用分身」，仅手机版可用",
+            "cases": [
+                {
+                    "name": "本体",
+                    "pipeline_override": {}
+                },
+                {
+                    "name": "应用分身",
+                    "pipeline_override": {},
+                    "option": [
+                        "启动app分身"
+                    ]
+                }
+            ]
+        },
+        "启动app分身": {
+            "type": "input",
+            "inputs": [
+                {
+                    "name": "分身用户ID",
+                    "description": "留空自动识别；有多个分身时填数字，ColorOS 一般是 999",
+                    "pipeline_type": "string",
+                    "default": "auto"
+                },
+                {
+                    "name": "分身包名",
+                    "description": "分身所在的包名，官服和混服是 com.netease.my",
+                    "pipeline_type": "string",
+                    "default": "com.netease.my"
+                }
+            ],
+            "pipeline_override": {
+                "启动app": {
+                    "action": "Custom",
+                    "custom_action": "start_app_user",
+                    "custom_action_param": {
+                        "package": "{分身包名}",
+                        "user": "{分身用户ID}"
+                    }
+                }
+            }
+        }
+    }
+}
