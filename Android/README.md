@@ -323,13 +323,13 @@ curl "https://mirrorchyan.com/api/resources/Maa_MHXY_MG/latest?os=android&channe
 3. 选 Shizuku 或 root，授权并等服务连上（没连上只能看界面，跑不了任务）；
 4. 首次启动会解包资源；选服务器、核对任务、开始。
 
-本项目已具备后台模式所需的 `StartApp` 任务（`tasks/start_android.json` → `resource/base/pipeline/start_android.json`，
+本项目已具备后台模式所需的 `StartApp` 任务：`启动游戏` 的第一步就是它（`tasks/start.json` → `resource/base/pipeline/start.json`，
 目标包名 `com.netease.my`）。因为资源按 16:9 制作，配方关掉了前台模式（手机多为 20:9，会被比例检查打断任务）。
 
 ### 应用分身
 
 系统「应用分身」里的游戏装在另一个 Android 用户下（ColorOS 为 999）。壳的 `StartApp` / `StopApp` 以当前用户身份启动，
-拉不起分身，所以 `启动游戏`、`启动app`、`停止游戏` 各有一个身份选项（`启动身份` / `启动app身份` / `停止身份`）。
+拉不起分身，所以 `启动游戏`、`停止游戏` 各有一个身份选项（`启动身份` / `停止身份`）。
 选「应用分身」后改由 agent 跨用户启停（`agent/custom/action/app_user.py`，执行 `am` / `pm`，仅手机版可用）：
 
 - **分身用户ID**：留空自动识别装了这个游戏的分身。设备上有多个分身都装了游戏时（联想 ZUI 平板最多 1+4 个分身）
